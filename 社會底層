@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>地下 4F (B4F) 弱電施工進度系統</title>
+<style>
+  * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+  body { margin: 0; background: #f1f5f9; color: #1e293b; }
+
+  /* 登入畫面：使用純頁面切換，不使用 fixed 遮罩，避免任何點擊阻擋 */
+  #loginScreen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1e293b;
+    padding: 16px;
+  }
+  .login-box {
+    background: #ffffff;
+    width: 100%;
+    max-width: 420px;
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+  }
+  .login-title { font-size: 1.3rem; font-weight: 700; text-align: center; margin-bottom: 6px; color: #0f172a; }
+  .login-sub { font-size: 0.88rem; color: #64748b; text-align: center; margin-bottom: 18px; }
+  
+  .role-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+  .role-btn {
+    padding: 12px 6px; border: 2px solid #cbd5e1; border-radius: 10px;
+    background: #f8fafc; font-weight: 700; font-size: 1rem; cursor: pointer; color: #475569;
+  }
+  .role-btn.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; color: #334155; }
+  .form-control {
+    width: 100%; padding: 10px 12px; border: 1px solid #94a3b8; border-radius: 8px; font-size: 1rem;
+  }
+  .btn-submit {
+    width: 100%; padding: 12px; background: #2563eb; color: #fff; border: none;
+    border-radius: 8px; font-size: 1.05rem; font-weight: 700; cursor: pointer; margin-top: 6px;
+  }
+  .btn-submit:active { background: #1d4ed8; }
+  .login-error { color: #dc2626; font-size: 0.9rem; margin-top: 10px; text-align: center; display: none; font-weight: 700; }
+  .guest-note { background: #f0fdf4; border: 1px solid #86efac; color: #166534; padding: 12px; border-radius: 8px; font-size: 0.9rem; text-align: center; }
+
+  /* 主系統畫面：預設隱藏，登入後才顯示 */
+  #appScreen { display: none; }
+
+  .user-bar {
+    background: #0f172a; color: #fff; padding: 10px 16px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .user-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; font-weight: 600; }
+  .role-tag { padding: 3px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 700; }
+  .tag-gm { background: #dc2626; color: #fff; }
+  .tag-tech { background: #2563eb; color: #fff; }
+  .tag-guest { background: #16a34a; color: #fff; }
+  .btn-logout {
+    background: #475569; color: #fff; border: none; padding: 6px 12px;
+    border-radius: 6px; font-size: 0.85rem; cursor: pointer; font-weight: 600;
+  }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  header.main-header {
+    background: #fff; padding: 16px; border-radius: 12px; margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  header.main-header h1 { margin: 0 0 8px 0; font-size: 1.2rem; color: #0f172a; }
+  .progress-info { display: flex; justify-content: space-between; font-size: 0.9rem; font-weight: 600; color: #475569; margin-bottom: 6px; }
+  .progress-bar-bg { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: #16a34a; width: 0%; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .filter-btn {
+    padding: 7px 12px; border: 1px solid #cbd5e1; background: #fff; border-radius: 8px;
+    font-size: 0.85rem; cursor: pointer; font-weight: 600; color: #334155;
+  }
+  .filter-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .search-input { padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem; min-width: 180px; }
+  .action-btn {
+    padding: 7px 12px; border: none; border-radius: 8px; font-size: 0.85rem;
+    font-weight: 600; cursor: pointer; color: #fff; background: #0284c7;
+  }
+  .action-btn.gm-only { background: #7c3aed; }
+
+  .device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card {
+    background: #fff; border-radius: 12px; padding: 14px;
+    border: 2px solid #e2e8f0; box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  }
+  .card.status-done { border-color: #16a34a; background: #f0fdf4; }
+  .card.status-issue { border-color: #dc2626; background: #fef2f2; }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+  .dev-code { font-weight: 700; font-size: 1.05rem; color: #0f172a; }
+  .dev-room { font-size: 0.78rem; background: #e2e8f0; padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+  .owner-tag {
+    display: inline-block; font-size: 0.8rem; padding: 3px 8px; border-radius: 6px;
+    background: #dbeafe; color: #1e40af; font-weight: 600; margin-bottom: 10px;
+  }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .step-item {
+    border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 4px; text-align: center;
+    font-size: 0.8rem; font-weight: 600; cursor: pointer; background: #f8fafc; user-select: none;
+  }
+  .step-item.checked { background: #16a34a; color: #fff; border-color: #15803d; }
+  .step-item.disabled { opacity: 0.55; cursor: not-allowed; }
+
+  .card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn-sm {
+    flex: 1; padding: 6px 8px; font-size: 0.8rem; border-radius: 6px; border: 1px solid #cbd5e1;
+    background: #fff; cursor: pointer; font-weight: 600; color: #334155;
+  }
+  .btn-sm.issue-btn { border-color: #fca5a5; color: #b91c1c; background: #fff5f5; }
+  .btn-sm.photo-btn { border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.65);
+    display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px;
+  }
+  .modal-card {
+    background: #fff; width: 100%; max-width: 500px; border-radius: 12px;
+    padding: 20px; max-height: 90vh; overflow-y: auto;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
+  .modal-head h3 { margin: 0; font-size: 1.05rem; }
+  .close-x { background: none; border: none; font-size: 1.4rem; cursor: pointer; color: #64748b; }
+  .chip-group { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip {
+    padding: 5px 10px; border: 1px solid #cbd5e1; border-radius: 999px;
+    font-size: 0.8rem; cursor: pointer; background: #f8fafc;
+  }
+  .chip.selected { background: #fee2e2; border-color: #dc2626; color: #991b1b; font-weight: 600; }
+  .photo-preview { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .photo-preview img { width: 76px; height: 76px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; }
+  .tech-list-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+</style>
+</head>
+<body>
+
+<!-- 第一頁：獨立登入畫面 -->
+<div id="loginScreen">
+  <div class="login-box">
+    <div class="login-title">B4F 弱電施工進度系統</div>
+    <div class="login-sub">請點選您的身分並進入系統</div>
+
+    <div class="role-tabs">
+      <button type="button" class="role-btn active" id="tabGM" onclick="switchRole('GM')">GM</button>
+      <button type="button" class="role-btn" id="tabTech" onclick="switchRole('TECH')">師傅</button>
+      <button type="button" class="role-btn" id="tabGuest" onclick="switchRole('GUEST')">刺仔</button>
+    </div>
+
+    <div id="panelGM">
+      <div class="form-group">
+        <label>GM 管理員密碼</label>
+        <input type="text" id="gmPassword" class="form-control" placeholder="請輸入密碼 9527">
+      </div>
+    </div>
+
+    <div id="panelTech" style="display:none;">
+      <div class="form-group">
+        <label>選擇師傅帳號</label>
+        <select id="techSelect" class="form-control">
+          <option value="酒鬼儒">酒鬼儒</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>師傅密碼</label>
+        <input type="text" id="techPassword" class="form-control" placeholder="請輸入密碼 3469">
+      </div>
+    </div>
+
+    <div id="panelGuest" style="display:none;">
+      <div class="guest-note">
+        <strong>刺仔（訪客檢視模式）</strong><br>
+        無需密碼，直接按下方「進入系統」即可查看全區施工進度與照片（僅供瀏覽，無法修改）。
+      </div>
+    </div>
+
+    <button type="button" class="btn-submit" onclick="doLogin()">進入系統</button>
+    <div class="login-error" id="loginError"></div>
+  </div>
+</div>
+
+<!-- 第二頁：主系統畫面（登入成功後顯示） -->
+<div id="appScreen">
+  <div class="user-bar">
+    <div class="user-badge">
+      <span id="roleBadge" class="role-tag tag-guest">刺仔</span>
+      <span id="userNameDisplay">目前身分：未登入</span>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" class="action-btn gm-only" id="btnManageTech" style="display:none;" onclick="openTechModal()">師傅帳號管理</button>
+      <button type="button" class="btn-logout" onclick="doLogout()">切換身分 / 登出</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <header class="main-header">
+      <h1>地下 4F (B4F) 弱電施工進度、未施工原因與竣工照</h1>
+      <div class="progress-info">
+        <span id="summaryText">整組全亮完工：0 / 76 (0%)</span>
+        <span id="permissionHint" style="color:#2563eb;"></span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressBar"></div>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <button type="button" class="filter-btn active" onclick="setFilter('ALL', this)">全部設備 (76組)</button>
+      <button type="button" class="filter-btn" onclick="setFilter('TODO', this)">尚未全亮</button>
+      <button type="button" class="filter-btn" onclick="setFilter('DONE', this)">三項全亮完工</button>
+      <button type="button" class="filter-btn" onclick="setFilter('ISSUE', this)">有未施工原因</button>
+      <button type="button" class="filter-btn" onclick="setFilter('PHOTO', this)">已上傳竣工照</button>
+      <input type="text" class="search-input" id="searchInput" placeholder="搜尋編號、機房或負責人..." oninput="renderCards()">
+      <button type="button" class="action-btn" onclick="exportCSV()">匯出 Excel (CSV)</button>
+    </div>
+
+    <div class="device-grid" id="deviceGrid"></div>
+  </div>
+</div>
+
+<!-- 未施工原因 Modal -->
+<div class="modal-backdrop" id="issueModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="issueModalTitle">未施工原因記錄</h3>
+      <button type="button" class="close-x" onclick="closeModal('issueModal')">×</button>
+    </div>
+    <div class="form-group">
+      <label><input type="checkbox" id="issueFlag"> 標記為「未施工原因待處理」（框框亮紅燈）</label>
+    </div>
+    <div class="form-group">
+      <label>快速點選未施工原因（可複選）：</label>
+      <div class="chip-group" id="issueChips">
+        <span class="chip" onclick="this.classList.toggle('selected')">現場未隔間/未裝門框</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">管路阻塞/未配管</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">缺乏門磁開孔</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">現場堆放雜物無法施工</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">待業主/設計確認位置</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>未施工原因與位置文字備註：</label>
+      <textarea id="issueNote" class="form-control" rows="3" placeholder="輸入補充說明..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>現場拍照 / 選擇未施工照片</label>
+      <input type="file" id="issuePhotoInput" accept="image/*" multiple onchange="uploadPhotos(event, 'issuePhotoPreview')">
+      <div class="photo-preview" id="issuePhotoPreview"></div>
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn-sm" onclick="clearIssue()">清除此項原因</button>
+      <button type="button" class="action-btn" onclick="saveIssue()">儲存原因與照片</button>
+    </div>
+  </div>
+</div>
+
+<!-- 竣工照 Modal -->
+<div class="modal-backdrop" id="photoModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="photoModalTitle">竣工照上傳與存證</h3>
+      <button type="button" class="close-x" onclick="closeModal('photoModal')">×</button>
+    </div>
+    <div class="form-group">
+      <label>拍攝竣工照 / 從相簿上傳</label>
+      <input type="file" id="donePhotoInput" accept="image/*" multiple onchange="uploadPhotos(event, 'donePhotoPreview')">
+      <div class="photo-preview" id="donePhotoPreview"></div>
+    </div>
+    <div class="form-group">
+      <label>竣工備註（選填）：</label>
+      <input type="text" id="doneNote" class="form-control" placeholder="例如：已測試讀卡與門磁正常">
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button type="button" class="btn-sm" onclick="clearDonePhoto()">清除竣工照</button>
+      <button type="button" class="action-btn" onclick="saveDonePhoto()">儲存竣工照</button>
+    </div>
+  </div>
+</div>
+
+<!-- GM 師傅管理 Modal -->
+<div class="modal-backdrop" id="techModal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>GM 師傅帳號管理</h3>
+      <button type="button" class="close-x" onclick="closeModal('techModal')">×</button>
+    </div>
+    <div id="techAccountList" style="margin-bottom:14px;"></div>
+    <div style="display:flex; gap:6px;">
+      <input type="text" id="newTechName" class="form-control" placeholder="新師傅名稱">
+      <input type="text" id="newTechPass" class="form-control" placeholder="設定密碼">
+      <button type="button" class="action-btn" onclick="addTech()">新增</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// 乾淨純粹的全域變數與函式（無特殊字元，確保 100% 正常解析）
+var GM_PWD = "9527";
+var techAccounts = [{ name: "酒鬼儒", pass: "3469" }];
+var selectedRole = "GM";
+var currentUser = null;
+var currentFilter = "ALL";
+var activeDeviceId = null;
+var tempPhotos = [];
+var devices = [];
+
+// 讀取或建立資料（含安全防呆）
+function loadStorage() {
+  try {
+    var savedTech = localStorage.getItem("b4f_tech_v4");
+    if (savedTech) techAccounts = JSON.parse(savedTech);
+  } catch (e) {}
+
+  try {
+    var savedDev = localStorage.getItem("b4f_dev_v4");
+    if (savedDev) devices = JSON.parse(savedDev);
+  } catch (e) {}
+
+  if (!devices || devices.length === 0) {
+    var rooms = ["C1 機房", "C2 機房", "C3 機房", "C4 機房"];
+    devices = [];
+    for (var i = 1; i <= 76; i++) {
+      var type = "RD 讀卡機";
+      if (i > 48 && i <= 62) type = "ST 求救/對講";
+      else if (i > 62 && i <= 70) type = "CCTV (IB)";
+      else if (i > 70 && i <= 74) type = "獨立 DPS 門磁";
+      else if (i > 74) type = "FD 系列";
+
+      devices.push({
+        id: i,
+        code: "B4F-" + (i < 10 ? "0" + i : i),
+        type: type,
+        room: rooms[(i - 1) % 4],
+        owner: "",
+        steps: [false, false, false],
+        hasIssue: false,
+        issueChips: [],
+        issueNote: "",
+        issuePhotos: [],
+        doneNote: "",
+        donePhotos: []
+      });
+    }
+  }
+  refreshTechDropdown();
+}
+
+function saveStorage() {
+  try {
+    localStorage.setItem("b4f_tech_v4", JSON.stringify(techAccounts));
+    localStorage.setItem("b4f_dev_v4", JSON.stringify(devices));
+  } catch (e) {}
+}
+
+function refreshTechDropdown() {
+  var sel = document.getElementById("techSelect");
+  var html = "";
+  for (var i = 0; i < techAccounts.length; i++) {
+    html += '<option value="' + techAccounts[i].name + '">' + techAccounts[i].name + '</option>';
+  }
+  sel.innerHTML = html;
+}
+
+// 切換登入分頁
+function switchRole(role) {
+  selectedRole = role;
+  document.getElementById("loginError").style.display = "none";
+  document.getElementById("tabGM").className = "role-btn" + (role === "GM" ? " active" : "");
+  document.getElementById("tabTech").className = "role-btn" + (role === "TECH" ? " active" : "");
+  document.getElementById("tabGuest").className = "role-btn" + (role === "GUEST" ? " active" : "");
+
+  document.getElementById("panelGM").style.display = (role === "GM" ? "block" : "none");
+  document.getElementById("panelTech").style.display = (role === "TECH" ? "block" : "none");
+  document.getElementById("panelGuest").style.display = (role === "GUEST" ? "block" : "none");
+}
+
+// 執行登入
+function doLogin() {
+  var err = document.getElementById("loginError");
+  err.style.display = "none";
+
+  if (selectedRole === "GM") {
+    var pwd = document.getElementById("gmPassword").value.replace(/\s+/g, "");
+    if (pwd !== GM_PWD) {
+      err.innerText = "GM 密碼錯誤，請輸入 9527";
+      err.style.display = "block";
+      return;
+    }
+    currentUser = { role: "GM", name: "GM 管理員" };
+  } else if (selectedRole === "TECH") {
+    var tName = document.getElementById("techSelect").value;
+    var tPwd = document.getElementById("techPassword").value.replace(/\s+/g, "");
+    var ok = false;
+    for (var i = 0; i < techAccounts.length; i++) {
+      if (techAccounts[i].name === tName && techAccounts[i].pass === tPwd) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) {
+      err.innerText = "師傅密碼錯誤，請重新輸入！";
+      err.style.display = "block";
+      return;
+    }
+    currentUser = { role: "TECH", name: tName };
+  } else {
+    currentUser = { role: "GUEST", name: "刺仔 (訪客)" };
+  }
+
+  // 切換畫面：隱藏登入頁、顯示主系統頁
+  document.getElementById("loginScreen").style.display = "none";
+  document.getElementById("appScreen").style.display = "block";
+
+  updateHeader();
+  renderCards();
+}
+
+function doLogout() {
+  currentUser = null;
+  document.getElementById("gmPassword").value = "";
+  document.getElementById("techPassword").value = "";
+  document.getElementById("appScreen").style.display = "none";
+  document.getElementById("loginScreen").style.display = "flex";
+}
+
+function updateHeader() {
+  var badge = document.getElementById("roleBadge");
+  var disp = document.getElementById("userNameDisplay");
+  var hint = document.getElementById("permissionHint");
+  var btnManage = document.getElementById("btnManageTech");
+
+  btnManage.style.display = (currentUser.role === "GM" ? "inline-block" : "none");
+
+  if (currentUser.role === "GM") {
+    badge.className = "role-tag tag-gm";
+    badge.innerText = "GM 最高權限";
+    disp.innerText = "目前登入：GM 管理員";
+    hint.innerText = "權限：可編輯全區設備與管理師傅帳號";
+  } else if (currentUser.role === "TECH") {
+    badge.className = "role-tag tag-tech";
+    badge.innerText = "師傅施工";
+    disp.innerText = "目前登入：" + currentUser.name;
+    hint.innerText = "權限：可認領未施工設備及編輯本人負責項目";
+  } else {
+    badge.className = "role-tag tag-guest";
+    badge.innerText = "刺仔 (訪客)";
+    disp.innerText = "目前登入：刺仔 (唯讀檢視)";
+    hint.innerText = "權限：僅供瀏覽進度與照片";
+  }
+}
+
+function canEdit(dev) {
+  if (!currentUser) return false;
+  if (currentUser.role === "GM") return true;
+  if (currentUser.role === "GUEST") return false;
+  if (currentUser.role === "TECH") return (!dev.owner || dev.owner === currentUser.name);
+  return false;
+}
+
+function setFilter(f, btn) {
+  currentFilter = f;
+  var btns = document.querySelectorAll(".filter-btn");
+  for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+  btn.classList.add("active");
+  renderCards();
+}
+
+function renderCards() {
+  var grid = document.getElementById("deviceGrid");
+  var kw = document.getElementById("searchInput").value.trim().toLowerCase();
+
+  var doneCount = 0;
+  for (var i = 0; i < devices.length; i++) {
+    if (devices[i].steps[0] && devices[i].steps[1] && devices[i].steps[2]) doneCount++;
+  }
+  var pct = Math.round((doneCount / devices.length) * 100);
+  document.getElementById("summaryText").innerText = "整組全亮完工：" + doneCount + " / " + devices.length + " (" + pct + "%)";
+  document.getElementById("progressBar").style.width = pct + "%";
+
+  var html = "";
+  var stepNames = ["1.配管佈線", "2.設備安裝", "3.測試全亮"];
+
+  for (var j = 0; j < devices.length; j++) {
+    var d = devices[j];
+    var isDone = (d.steps[0] && d.steps[1] && d.steps[2]);
+
+    if (currentFilter === "TODO" && isDone) continue;
+    if (currentFilter === "DONE" && !isDone) continue;
+    if (currentFilter === "ISSUE" && !d.hasIssue) continue;
+    if (currentFilter === "PHOTO" && d.donePhotos.length === 0) continue;
+
+    if (kw) {
+      var fullText = (d.code + " " + d.type + " " + d.room + " " + d.owner + " " + d.issueNote).toLowerCase();
+      if (fullText.indexOf(kw) === -1) continue;
+    }
+
+    var editable = canEdit(d);
+    var cardCls = "card";
+    if (d.hasIssue) cardCls += " status-issue";
+    else if (isDone) cardCls += " status-done";
+
+    var stepsHtml = "";
+    for (var s = 0; s < 3; s++) {
+      var sCls = "step-item" + (d.steps[s] ? " checked" : "") + (!editable ? " disabled" : "");
+      stepsHtml += '<div class="' + sCls + '" onclick="toggleStep(' + d.id + ',' + s + ')">' + stepNames[s] + '</div>';
+    }
+
+    var issueStr = d.issueChips.concat(d.issueNote ? [d.issueNote] : []).join("、");
+
+    html += '<div class="' + cardCls + '">' +
+      '<div class="card-header">' +
+        '<div class="dev-code">' + d.code + ' · ' + d.type + '</div>' +
+        '<span class="dev-room">' + d.room + '</span>' +
+      '</div>' +
+      '<div><span class="owner-tag" style="cursor:' + (editable ? 'pointer' : 'default') + '" onclick="claimDevice(' + d.id + ')">負責人：' + (d.owner || "未認領 (點擊認領)") + '</span></div>' +
+      '<div class="steps">' + stepsHtml + '</div>' +
+      (d.hasIssue ? '<div style="font-size:0.82rem;color:#b91c1c;margin-bottom:8px;">未施工：' + issueStr + '</div>' : '') +
+      (d.donePhotos.length > 0 ? '<div style="font-size:0.82rem;color:#15803d;margin-bottom:8px;">已附竣工照 (' + d.donePhotos.length + '張) ' + (d.doneNote ? '- ' + d.doneNote : '') + '</div>' : '') +
+      '<div class="card-actions">' +
+        '<button type="button" class="btn-sm issue-btn" onclick="openIssueModal(' + d.id + ')">' + (d.hasIssue ? "查看/編輯未施工" : "未施工原因") + '</button>' +
+        '<button type="button" class="btn-sm photo-btn" onclick="openPhotoModal(' + d.id + ')">竣工照 (' + d.donePhotos.length + ')</button>' +
+      '</div>' +
+    '</div>';
+  }
+  grid.innerHTML = html;
+}
+
+function findDevice(id) {
+  for (var i = 0; i < devices.length; i++) {
+    if (devices[i].id === id) return devices[i];
+  }
+  return null;
+}
+
+function toggleStep(id, idx) {
+  var d = findDevice(id);
+  if (!d || !canEdit(d)) return;
+  if (currentUser.role === "TECH" && !d.owner) d.owner = currentUser.name;
+  d.steps[idx] = !d.steps[idx];
+  saveStorage();
+  renderCards();
+}
+
+function claimDevice(id) {
+  var d = findDevice(id);
+  if (!d || !currentUser || currentUser.role === "GUEST") return;
+  if (currentUser.role === "GM") {
+    var val = prompt("輸入指派的師傅名稱（留空清除負責人）：", d.owner);
+    if (val !== null) {
+      d.owner = val.trim();
+      saveStorage();
+      renderCards();
+    }
+  } else if (currentUser.role === "TECH") {
+    if (!d.owner) d.owner = currentUser.name;
+    else if (d.owner === currentUser.name && confirm("確定要釋出此設備的負責權限嗎？")) d.owner = "";
+    saveStorage();
+    renderCards();
+  }
+}
+
+function closeModal(id) {
+  document.getElementById(id).style.display = "none";
+}
+
+function openIssueModal(id) {
+  activeDeviceId = id;
+  var d = findDevice(id);
+  var editable = canEdit(d);
+  document.getElementById("issueModalTitle").innerText = d.code + " 未施工原因記錄";
+  document.getElementById("issueFlag").checked = d.hasIssue;
+  document.getElementById("issueFlag").disabled = !editable;
+  document.getElementById("issueNote").value = d.issueNote || "";
+  document.getElementById("issueNote").disabled = !editable;
+
+  var chips = document.querySelectorAll("#issueChips .chip");
+  for (var i = 0; i < chips.length; i++) {
+    var txt = chips[i].innerText;
+    chips[i].className = "chip" + (d.issueChips.indexOf(txt) !== -1 ? " selected" : "");
+    chips[i].style.pointerEvents = editable ? "auto" : "none";
+  }
+  tempPhotos = d.issuePhotos.slice();
+  renderPreview("issuePhotoPreview", tempPhotos);
+  document.getElementById("issueModal").style.display = "flex";
+}
+
+function saveIssue() {
+  var d = findDevice(activeDeviceId);
+  if (d && canEdit(d)) {
+    if (currentUser.role === "TECH" && !d.owner) d.owner = currentUser.name;
+    d.hasIssue = document.getElementById("issueFlag").checked;
+    var selected = [];
+    var chips = document.querySelectorAll("#issueChips .chip.selected");
+    for (var i = 0; i < chips.length; i++) selected.push(chips[i].innerText);
+    d.issueChips = selected;
+    d.issueNote = document.getElementById("issueNote").value.trim();
+    d.issuePhotos = tempPhotos.slice();
+    if (d.issueChips.length > 0 || d.issueNote) d.hasIssue = true;
+    saveStorage();
+    renderCards();
+  }
+  closeModal("issueModal");
+}
+
+function clearIssue() {
+  var d = findDevice(activeDeviceId);
+  if (d && canEdit(d)) {
+    d.hasIssue = false; d.issueChips = []; d.issueNote = ""; d.issuePhotos = [];
+    saveStorage(); renderCards();
+  }
+  closeModal("issueModal");
+}
+
+function openPhotoModal(id) {
+  activeDeviceId = id;
+  var d = findDevice(id);
+  var editable = canEdit(d);
+  document.getElementById("photoModalTitle").innerText = d.code + " 竣工照上傳與存證";
+  document.getElementById("doneNote").value = d.doneNote || "";
+  document.getElementById("doneNote").disabled = !editable;
+  tempPhotos = d.donePhotos.slice();
+  renderPreview("donePhotoPreview", tempPhotos);
+  document.getElementById("photoModal").style.display = "flex";
+}
+
+function saveDonePhoto() {
+  var d = findDevice(activeDeviceId);
+  if (d && canEdit(d)) {
+    if (currentUser.role === "TECH" && !d.owner) d.owner = currentUser.name;
+    d.doneNote = document.getElementById("doneNote").value.trim();
+    d.donePhotos = tempPhotos.slice();
+    saveStorage(); renderCards();
+  }
+  closeModal("photoModal");
+}
+
+function clearDonePhoto() {
+  var d = findDevice(activeDeviceId);
+  if (d && canEdit(d)) {
+    d.doneNote = ""; d.donePhotos = [];
+    saveStorage(); renderCards();
+  }
+  closeModal("photoModal");
+}
+
+function uploadPhotos(e, previewId) {
+  var d = findDevice(activeDeviceId);
+  if (!d || !canEdit(d)) return;
+  var files = e.target.files;
+  for (var i = 0; i < files.length; i++) {
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      tempPhotos.push(ev.target.result);
+      renderPreview(previewId, tempPhotos);
+    };
+    reader.readAsDataURL(files[i]);
+  }
+}
+
+function renderPreview(id, arr) {
+  var html = "";
+  for (var i = 0; i < arr.length; i++) html += '<img src="' + arr[i] + '">';
+  document.getElementById(id).innerHTML = html;
+}
+
+function openTechModal() {
+  renderTechList();
+  document.getElementById("techModal").style.display = "flex";
+}
+
+function renderTechList() {
+  var html = "";
+  for (var i = 0; i < techAccounts.length; i++) {
+    html += '<div class="tech-list-item"><span><strong>' + techAccounts[i].name + '</strong> (密碼：' + techAccounts[i].pass + ')</span>' +
+      (techAccounts.length > 1 ? '<button type="button" class="btn-sm" style="flex:none;color:#dc2626;" onclick="delTech(' + i + ')">刪除</button>' : '') +
+      '</div>';
+  }
+  document.getElementById("techAccountList").innerHTML = html;
+}
+
+function addTech() {
+  var n = document.getElementById("newTechName").value.trim();
+  var p = document.getElementById("newTechPass").value.replace(/\s+/g, "");
+  if (!n || !p) return alert("請輸入師傅名稱與密碼");
+  techAccounts.push({ name: n, pass: p });
+  saveStorage();
+  refreshTechDropdown();
+  document.getElementById("newTechName").value = "";
+  document.getElementById("newTechPass").value = "";
+  renderTechList();
+}
+
+function delTech(idx) {
+  techAccounts.splice(idx, 1);
+  saveStorage();
+  refreshTechDropdown();
+  renderTechList();
+}
+
+function exportCSV() {
+  var csv = "﻿編號,類型,機房,負責人,配管佈線,設備安裝,測試全亮,未施工原因,竣工備註
+";
+  for (var i = 0; i < devices.length; i++) {
+    var d = devices[i];
+    var issueStr = d.issueChips.concat(d.issueNote ? [d.issueNote] : []).join(";");
+    csv += d.code + "," + d.type + "," + d.room + "," + (d.owner || "未認領") + "," +
+      (d.steps[0]?"V":"") + "," + (d.steps[1]?"V":"") + "," + (d.steps[2]?"V":"") + ',"' + issueStr + '","' + d.doneNote + '"
+';
+  }
+  var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "B4F弱電施工進度表.csv";
+  a.click();
+}
+
+// 頁面一載入立刻執行初始化
+loadStorage();
+</script>
+</body>
+</html>
